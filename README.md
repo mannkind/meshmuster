@@ -51,9 +51,10 @@ that source it watches. See [Device roles](#device-roles).
 
 ![The Sources page: four repositories with their streams, cached release counts and last poll](docs/screenshots/sources.png)
 
-**Every mikecarper release is flagged prerelease**, so prereleases are on for both forks by
-default. Turn it off for one and the channel goes quiet — which is why the switch is on the
-Sources page and not buried in config.
+MeshMuster hides GitHub prereleases when the source has a tracked GitHub release that isn't
+marked prerelease. For prerelease-only sources, the Sources page switch controls whether to
+show those builds. It defaults to on for the mikecarper forks. OTAFIX tags explicitly marked
+`-preview` are always skipped.
 
 ## Device roles
 

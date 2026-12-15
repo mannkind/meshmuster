@@ -18,7 +18,7 @@ public partial class OtafixVersionScheme : IVersionScheme
         _ = assetNames;
 
         parsed = null;
-        if (string.IsNullOrWhiteSpace(tag)) return false;
+        if (string.IsNullOrWhiteSpace(tag) || tag.Contains("-preview", StringComparison.OrdinalIgnoreCase)) return false;
 
         var otafix = OtafixVersion().Match(tag);
         if (!otafix.Success) return false;

@@ -165,6 +165,7 @@ public class OtafixVersionSchemeTests
     [TestCase("0.9.2-OTAFIX1.2-BP1.2", "OTAFIX 1.2", "00001.00002.00000.00000")]
     [TestCase("0.11.0-OTAFIX2.4.6", "OTAFIX 2.4.6", "00002.00004.00006.00000")]
     [TestCase("0.11.0-OTAFIX2.4.2", "OTAFIX 2.4.2", "00002.00004.00002.00000")]
+    [TestCase("v0.11.0-OTAFIX2.4.13", "OTAFIX 2.4.13", "00002.00004.00013.00000")]
     public void Parses_real_tags(string tag, string label, string sortKey)
     {
         Assert.That(this.Scheme.TryParse(tag, NoAssets, out var parsed), Is.True);
@@ -197,6 +198,11 @@ public class OtafixVersionSchemeTests
 
         Assert.That(oldBase!.SortKey, Is.EqualTo(newBase!.SortKey));
     }
+
+    [TestCase("v0.11.0-OTAFIX2.4.13-preview.1")]
+    [TestCase("v0.11.0-OTAFIX2.4.13-preview.2")]
+    public void Rejects_preview_builds(string tag) =>
+        Assert.That(this.Scheme.TryParse(tag, NoAssets, out _), Is.False);
 
     [TestCase("0.9.2")]
     [TestCase("0.10.0")]

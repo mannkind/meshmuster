@@ -53,7 +53,7 @@ public class UpdateStatusService
         var sources = await this.Db.Sources.AsNoTracking().ToDictionaryAsync(s => s.Id, ct);
         var streams = await this.Db.Streams.AsNoTracking().ToDictionaryAsync(s => s.Id, ct);
 
-        var candidates = await this.Db.Releases
+        var candidates = await this.Db.StableOrPrereleaseOnly
             .AsNoTracking()
             .Include(r => r.Assets)
             .ToListAsync(ct);
@@ -194,7 +194,7 @@ public class UpdateStatusService
     public async Task<IReadOnlyList<Release>> ReleasesForStreamAsync(
         Guid streamId, bool includePrereleases, CancellationToken ct = default)
     {
-        var query = this.Db.Releases.AsNoTracking().Where(r => r.StreamId == streamId);
+        var query = this.Db.StableOrPrereleaseOnly.AsNoTracking().Where(r => r.StreamId == streamId);
         if (!includePrereleases) query = query.Where(r => !r.IsPrerelease);
 
         return await query

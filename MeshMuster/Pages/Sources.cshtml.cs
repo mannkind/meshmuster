@@ -107,7 +107,7 @@ public class SourcesModel : PageModel
     {
         var sources = await this.Db.Sources.AsNoTracking().OrderBy(s => s.SortOrder).ToListAsync(ct);
         var streams = await this.Db.Streams.AsNoTracking().ToListAsync(ct);
-        var releases = await this.Db.Releases.AsNoTracking().ToListAsync(ct);
+        var releases = await this.Db.StableOrPrereleaseOnly.AsNoTracking().ToListAsync(ct);
 
         var streamsBySource = streams.ToLookup(s => s.SourceId);
         var sourceByStream = streams.ToDictionary(s => s.Id, s => s.SourceId);

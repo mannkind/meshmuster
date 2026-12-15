@@ -168,7 +168,7 @@ public class BoardService
         {
             var pattern = patterns.GetValueOrDefault(source.Id, string.Empty);
 
-            var newest = await this.Db.Releases
+            var newest = await this.Db.StableOrPrereleaseOnly
                 .AsNoTracking()
                 .Include(r => r.Assets)
                 .Where(r => r.Stream!.SourceId == source.Id)

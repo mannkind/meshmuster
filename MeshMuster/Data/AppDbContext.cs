@@ -26,6 +26,11 @@ public class AppDbContext : DbContext
     public DbSet<Source> Sources => Set<Source>();
     public DbSet<ReleaseStream> Streams => Set<ReleaseStream>();
     public DbSet<Release> Releases => Set<Release>();
+
+    public IQueryable<Release> StableOrPrereleaseOnly => Releases.Where(r => !r.IsPrerelease ||
+        !Releases.Any(stable => stable.GithubId > 0 && !stable.IsPrerelease &&
+            stable.Stream!.SourceId == r.Stream!.SourceId));
+
     public DbSet<ReleaseAsset> ReleaseAssets => Set<ReleaseAsset>();
     public DbSet<Board> Boards => Set<Board>();
     public DbSet<BoardAssetPattern> BoardAssetPatterns => Set<BoardAssetPattern>();

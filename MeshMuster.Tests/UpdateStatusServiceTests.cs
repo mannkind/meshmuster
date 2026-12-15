@@ -139,6 +139,26 @@ public class UpdateStatusServiceTests
         Assert.That(status.State, Is.EqualTo(UpdateState.UpToDate));
     }
 
+    [TestCase(false, false)]
+    [TestCase(true, true)]
+    public async Task Prerelease_fallback_depends_on_the_whole_source(bool companionIsPreview, bool expected)
+    {
+        var client = new StubGitHubClient();
+        client.Returns(
+            StubGitHubClient.Release(1, "companion-v1.16.0", prerelease: companionIsPreview),
+            StubGitHubClient.Release(2, "repeater-v1.17.1", prerelease: true));
+
+        await using var context = this.Db.NewContext();
+        var source = await context.Sources.FirstAsync(s => s.Slug == "meshcore-official");
+        source.IncludePrereleases = true;
+        var sync = new ReleaseSyncService(context, client, new VersionSchemeRegistry(), new SyncGate(),
+            this.Clock, NullLogger<ReleaseSyncService>.Instance);
+        await sync.SyncAsync(source);
+        var (service, _, streamId) = await LoadAsync(context);
+        var choices = await service.ReleasesForStreamAsync(streamId, true);
+        Assert.That(choices.Any(r => r.GithubId == 2), Is.EqualTo(expected));
+    }
+
     [Test]
     public async Task Matches_a_download_asset_for_the_board()
     {
