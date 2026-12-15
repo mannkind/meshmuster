@@ -98,6 +98,35 @@ public class SchemaTests
         Assert.That(await this.Db.JournalMode(), Is.EqualTo("wal").IgnoreCase);
 
     [Test]
+    public async Task Migration_004_relinks_devices_and_enforces_one_entry_per_build()
+    {
+        using var db = new SqliteTestDatabase();
+        db.WriteMigration("001_init.sql", await File.ReadAllTextAsync(
+            Path.Combine(db.ProductionMigrationsDir, "001_init.sql")));
+        await db.Runner().RunAsync();
+        await Execute(db.ConnectionString, """
+            INSERT INTO releases (id, stream_id, github_id, tag, version_label, detail, sort_key, published_at) VALUES
+              ('f1','b1000000-0000-4000-8000-000000000001',1,'repeater-v1','1','','1','2026-01-01'),
+              ('f2','b1000000-0000-4000-8000-000000000001',2,'repeater-v1','1','','1','2026-01-02'),
+              ('b1','b1000000-0000-4000-8000-000000000005',3,'OTAFIX2','OTAFIX 2','BP 1','2','2026-01-01'),
+              ('b2','b1000000-0000-4000-8000-000000000005',4,'OTAFIX2','OTAFIX 2','BP 2','2','2026-01-02');
+            INSERT INTO devices (id, name, role, firmware_release_id, bootloader_release_id)
+              VALUES ('d','Node','repeater','f1','b1');
+            """);
+
+        await db.MigrateAsync();
+
+        Assert.That(await Strings(db.ConnectionString, "SELECT id FROM releases ORDER BY id"),
+            Is.EqualTo(new[] { "b2", "f2" }));
+        Assert.That(await Strings(db.ConnectionString,
+            "SELECT firmware_release_id || bootloader_release_id FROM devices"), Is.EqualTo(new[] { "f2b2" }));
+        Assert.ThrowsAsync<Microsoft.Data.Sqlite.SqliteException>(() => Execute(db.ConnectionString, """
+            INSERT INTO releases (id, stream_id, github_id, tag, version_label, sort_key, published_at)
+              SELECT 'b3', stream_id, 5, tag, version_label, sort_key, published_at FROM releases WHERE id = 'b2';
+            """));
+    }
+
+    [Test]
     public async Task Migration_002_clears_mikecarper_etag_and_stale_utility_releases_only()
     {
         using var db = new SqliteTestDatabase();

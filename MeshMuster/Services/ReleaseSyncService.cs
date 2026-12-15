@@ -166,16 +166,23 @@ public class ReleaseSyncService
             .Where(s => s.SourceId == source.Id)
             .ToDictionaryAsync(s => s.Slug, StringComparer.OrdinalIgnoreCase, ct);
 
+        string Variant(string detail) => source.Kind == SourceKind.Bootloader ? string.Empty : detail;
+
         var existing = await this.Db.Releases
             .Include(r => r.Assets)
             .Where(r => r.Stream!.SourceId == source.Id)
             .ToDictionaryAsync(r => (r.StreamId, r.GithubId), ct);
+        var byVersion = existing.Values.ToDictionary(r => (r.StreamId, r.VersionLabel, Variant(r.Detail)));
+        var seen = new HashSet<(Guid, string, string)>();
 
         int added = 0, updated = 0, skipped = 0;
 
         // GitHub pages by creation date, so a release added mid-pagination can arrive twice;
         // the two listings can disagree about assets and leave them half-tracked.
-        foreach (var incoming in page.Releases.DistinctBy(r => r.Id))
+        foreach (var incoming in page.Releases.DistinctBy(r => r.Id)
+                     .OrderBy(r => r.Prerelease)
+                     .ThenByDescending(r => r.PublishedAt)
+                     .ThenByDescending(r => r.Id))
         {
             if (incoming.Draft) { skipped++; continue; }
 
@@ -200,7 +207,40 @@ public class ReleaseSyncService
 
             foreach (var stream in targets)
             {
-                if (existing.TryGetValue((stream.Id, incoming.Id), out var release))
+                var key = (stream.Id, parsed.VersionLabel, Variant(parsed.Detail));
+                if (!seen.Add(key)) continue;
+
+                existing.TryGetValue((stream.Id, incoming.Id), out var upstream);
+                byVersion.TryGetValue(key, out var release);
+                if (release is not null && release.GithubId != incoming.Id)
+                {
+                    if (release.IsPrerelease != incoming.Prerelease
+                        ? incoming.Prerelease
+                        : (incoming.PublishedAt?.UtcDateTime ?? now, incoming.Id)
+                            .CompareTo((release.PublishedAt, release.GithubId)) < 0)
+                        continue;
+
+                    existing.Remove((stream.Id, release.GithubId));
+                }
+
+                if (upstream is not null && upstream != release)
+                {
+                    byVersion.Remove((stream.Id, upstream.VersionLabel, Variant(upstream.Detail)));
+                    if (release is not null)
+                    {
+                        var devices = await this.Db.Devices.Where(d => d.FirmwareReleaseId == upstream.Id ||
+                            d.BootloaderReleaseId == upstream.Id).ToListAsync(ct);
+                        foreach (var device in devices)
+                        {
+                            if (device.FirmwareReleaseId == upstream.Id) device.FirmwareReleaseId = release.Id;
+                            if (device.BootloaderReleaseId == upstream.Id) device.BootloaderReleaseId = release.Id;
+                        }
+                        this.Db.Releases.Remove(upstream);
+                    }
+                    release ??= upstream;
+                }
+
+                if (release is not null)
                 {
                     updated++;
                 }
@@ -209,16 +249,14 @@ public class ReleaseSyncService
                     release = new Release
                     {
                         Id = Guid.NewGuid(),
-                        GithubId = incoming.Id,
                         StreamId = stream.Id,
                         FirstSeenAt = now,
                     };
                     this.Db.Releases.Add(release);
-                    existing[(stream.Id, incoming.Id)] = release;
                     added++;
                 }
 
-                release.StreamId = stream.Id;
+                release.GithubId = incoming.Id;
                 release.Tag = incoming.TagName;
                 release.Name = incoming.Name ?? string.Empty;
                 release.VersionLabel = parsed.VersionLabel;

@@ -75,6 +75,9 @@ the files inside it, so one tag can land in five streams.
 Starting with 1.18, mikecarper ships ESP32 repeater, room and sensor firmware under
 `full-profiles-v` and nRF52 firmware in `lora-ota-v`, `lora-ota-2-v` and `lora-ota-3-v`.
 Each bundle appears in the version picker for the roles its files actually contain.
+Republishing a version updates its existing entry in each stream. Distinct firmware
+bundles stay separate; changes to the Adafruit base or board package don't create
+another entry for the same OTAFIX version.
 `utility-v` is a sensor release before 1.18; from 1.18 on it contains migration tools,
 not selectable firmware.
 

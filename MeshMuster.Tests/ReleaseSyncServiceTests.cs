@@ -354,6 +354,36 @@ public class ReleaseSyncServiceTests
             Is.EqualTo(new[] { "repeater_a.uf2", "repeater_b.uf2" }));
     }
 
+    [TestCase("otafix-mikecarper", "0.9.2-OTAFIX2.4.6", "v0.11.0-OTAFIX2.4.6")]
+    [TestCase("meshcore-official", "repeater-v1.17.1", "repeater-v1.17.1")]
+    public async Task Republishing_a_version_reuses_its_row_and_replaces_downloads(
+        string slug, string tag, string replacement)
+    {
+        var first = StubGitHubClient.Release(1, tag, assetNames: "old.uf2");
+        var latest = StubGitHubClient.Release(2, replacement, assetNames: "new.uf2");
+        this.Client.Returns(first).Returns(first, latest).Returns(latest, first).Returns(first);
+
+        await using var context = this.Db.NewContext();
+        var sync = Service(context);
+        var source = await SourceAsync(context, slug);
+        await sync.SyncAsync(source);
+        var id = await context.Releases.Select(r => r.Id).SingleAsync();
+        var result = await sync.SyncAsync(source);
+        await sync.SyncAsync(source);
+        await sync.SyncAsync(source);
+
+        await using var verify = this.Db.NewContext();
+        var release = await verify.Releases.Include(r => r.Assets).SingleAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Added, Is.Zero);
+            Assert.That(result.Updated, Is.EqualTo(1));
+            Assert.That(release.Id, Is.EqualTo(id));
+            Assert.That(release.GithubId, Is.EqualTo(2));
+            Assert.That(release.Assets.Single().Name, Is.EqualTo("new.uf2"));
+        });
+    }
+
     [Test]
     public async Task A_release_listed_twice_in_one_page_is_only_visited_once()
     {
